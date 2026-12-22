@@ -1,6 +1,10 @@
 # EditorialHQ Outreach: research and product plan
 
-Version 1, 22 December 2026. Status: **for review. No code written yet.**
+Version 2, 22 December 2026. Status: **for review. No code written yet.**
+
+**Decided since version 1** (full log in [DECISIONS.md](DECISIONS.md)):
+- Sending accounts: **10 free @gmail.com accounts**, no Google Workspace. That means OAuth **path B** (section 4).
+- This repository (`talhamahmoodseo/gmassqw`) is the home of the platform. All code and docs live here, so the project can be handed to anyone.
 
 ---
 
@@ -16,7 +20,9 @@ Version 1, 22 December 2026. Status: **for review. No code written yet.**
 
 **What it costs to run:** $0 to roughly $5 a month, plus the Google accounts you already pay for. No per-seat SaaS fees, no paid APIs, no third-party sending services.
 
-**What I need from you before we start:** see the [questions at the end](#questions-before-we-start). The most important one: **are your 10 accounts Google Workspace (on which domains?) or free @gmail.com?** That decides how we connect them.
+**Decided:** 10 free @gmail.com accounts. We connect them through our own private Google Cloud app, which Google leaves unverified (path B in section 4). Phase 0 proves this works on your real accounts before anything else is built.
+
+**Still open:** see the [questions at the end](#questions-before-we-start).
 
 ---
 
@@ -123,6 +129,8 @@ These come from Google's own pages, read on 22 Dec 2026.
 
 **These are ceilings, not targets.** For cold outreach the safe zone is much lower: roughly 20 to 50 a day for a newer account, and 50 to 100 for a mature, healthy one. With 10 accounts that's about **300 to 800 cold emails a day** (about 6,000 to 16,000 a month), which is plenty for link building. The platform enforces your own caps well below Google's.
 
+**For your setup (10 free @gmail.com accounts) plan on the lower end: about 20 to 50 a day per account once warmed, so roughly 200 to 500 a day in total.** Free accounts get less benefit of the doubt from Google than paid Workspace accounts. Cold outreach that draws complaints or many bounces can get a free account restricted or asked for phone verification. We'll start low and raise caps only when an account's bounce and reply numbers stay healthy.
+
 **Google's bulk sender rules** kick in at about 5,000 messages a day to personal Gmail addresses from one domain. Then SPF, DKIM, DMARC, one-click unsubscribe for marketing mail, and a spam rate under 0.3% are required. You'll likely stay under that line, but **SPF and DKIM are required for everyone**, and we'll check them for each domain automatically. Google says to keep spam complaints under 0.1%.
 
 ### Gmail API quotas
@@ -144,8 +152,8 @@ To send **and** read replies, we need Gmail scopes Google classifies as:
 
 A unified inbox needs `gmail.modify`, a **restricted** scope. Normally a public app with restricted scopes must pass Google verification **plus a paid third-party security assessment (CASA), renewed every 12 months**. We don't need that, because this is a private tool for your own team:
 
-- **Path A: all accounts in one Google Workspace organisation.** Make the OAuth app **"Internal"**. No verification, no user cap, normal long-lived tokens. **Best option.** (Workspace can hold several domains in one organisation.)
-- **Path B: free @gmail.com accounts, or accounts spread across several Workspace organisations.** Make the app **"External"** and publish it **"In production" without verification**, under Google's personal-use exception ("only a few users, all of whom are known personally to you"). Each account sees a one-time "Google hasn't verified this app" screen; you click through it. Unverified apps are capped at **100 users in total**, which is fine for you.
+- **Path A (not your case): all accounts in one Google Workspace organisation.** Make the OAuth app **"Internal"**. No verification, no user cap, normal long-lived tokens. **Best option.** (Workspace can hold several domains in one organisation.)
+- **Path B (your case, decided): free @gmail.com accounts, or accounts spread across several Workspace organisations.** Make the app **"External"** and publish it **"In production" without verification**, under Google's personal-use exception ("only a few users, all of whom are known personally to you"). Each account sees a one-time "Google hasn't verified this app" screen; you click through it. Unverified apps are capped at **100 users in total**, which is fine for you.
   - **Never leave it in "Testing" mode.** Google's docs say Testing-mode refresh tokens **expire after 7 days**. That would mean reconnecting all 10 accounts every week. Your Outreach Desk notes ran into exactly this.
   - Google's docs don't explicitly say how long tokens last for unverified apps "In production". Normal long-lived tokens are the widely reported behaviour, but **I'll prove it in Phase 0** with real accounts held past day 8 before we build on it.
 - **Path C: fallback connector.** IMAP/SMTP with an App Password (needs 2-Step Verification). No Google Cloud project at all, but less precise threading, no Gmail labels API, and Google could restrict app passwords further. Kept as a backup connector only. I haven't verified current app-password policy this session.
@@ -275,7 +283,7 @@ Every feature below runs on free, open-source code. "Cost" means extra running c
 
 - Connect, reconnect or remove accounts. Each account card shows status (Healthy / Ramping / Paused / Limit reached / Reconnect needed), today's sends against its cap, a 14-day sending chart, bounce rate, reply rate and the last error in plain English.
 - Settings per account: cap, window, gap, time zone, signature, display name, warm-up plan, assigned teammate.
-- **Domain health** for every sending domain: SPF, DKIM and DMARC records checked by DNS lookup, plus MX. Shown as pass/fail with the fix.
+- **Domain health** for every sending domain: SPF, DKIM and DMARC records checked by DNS lookup, plus MX. Shown as pass/fail with the fix. *With free @gmail.com accounts, Google manages gmail.com's records, so there's nothing for you to set up. This check only matters if you add custom-domain accounts later.*
 - Pause or resume any account instantly. Its pending sends move to other accounts (first touches only).
 
 ### 6.10 Warm-up: what's realistic
@@ -289,7 +297,7 @@ Every feature below runs on free, open-source code. "Cost" means extra running c
 
 **So the platform won't fake engagement.** Doing that through our own Google Cloud project would risk the project and all 10 accounts. What we build instead is a **"Ramp" section** that manages new accounts properly:
 
-1. **Readiness checklist** before the first cold email: domain at least ~30 days old (Spamhaus treats very new domains with suspicion), SPF/DKIM/DMARC passing, profile photo and signature set, the account has some normal history.
+1. **Readiness checklist** before the first cold email. For your free Gmail accounts: the account has been used normally for a while (a couple of weeks of ordinary mail is a sensible minimum, though Google publishes no rule), recovery phone and 2-Step Verification set, a real name, profile photo and signature, and no burst of new accounts all starting the same day. If you add custom-domain accounts later: domain at least ~30 days old (Spamhaus treats very new domains with suspicion) and SPF/DKIM/DMARC passing.
 2. **Automatic ramp schedule** applied to the account's cap. For cold email, GMass's guide suggests about 5, 7, 10, 12, 15, 18, 20 over the first week, then roughly +10 to 25% a day up to your target. We'll use that as the default, editable per account.
 3. **Safety brakes:** the ramp pauses or steps back by itself if bounces or blocks rise.
 4. **Warm, real activity first:** a new account's first sends go to your warmest lists (people who've replied before, partner sites) so early replies are real.
@@ -317,7 +325,7 @@ Probing from our server doesn't affect Gmail reputation, because sending happens
 - **Account auto-pause** if 7-day bounce rate goes over a threshold (e.g. 5%), on repeated blocks, or on a Google limit error.
 - **Deliverability centre:** per-account and per-domain bounce rate, block rate, errors, limit hits, reply-rate trend, SPF/DKIM/DMARC status.
 - **Free inbox placement test:** a few test inboxes you own (Gmail, Outlook, Yahoo free accounts) get a test send, and the platform reports Inbox / Promotions / Spam. A small, free version of GMass's Spam Solver.
-- **Google Postmaster Tools API** (free, needs DNS verification of your domain) for spam rate, if you send enough volume for Google to report it. Low-volume domains often show no data.
+- **Google Postmaster Tools API** (free, needs DNS verification of your domain) for spam rate, if you send enough volume for Google to report it. Low-volume domains often show no data. *Not usable with free @gmail.com accounts, because you can't verify gmail.com. Only relevant if custom domains are added later.*
 - **Cost:** none.
 
 ### 6.13 Reporting and activity
@@ -490,15 +498,16 @@ Security basics: OAuth refresh tokens encrypted at rest (AES-256-GCM), team logi
 
 ## 13. Risks and limitations (plain list)
 
-1. **OAuth path B (free Gmail accounts)** depends on Google continuing to allow small unverified apps with restricted scopes. Phase 0 proves it with real accounts. Path A (Workspace Internal) has no such risk.
-2. **Password changes or long inactivity disconnect an account.** The platform detects it and asks for a reconnect.
-3. **Deliverability is never guaranteed.** The platform makes good sending habits automatic and shows problems early. It can't make a burned domain inbox again.
-4. **SMTP verification may be impossible** if the server's port 25 is blocked. Then we rely on the other layers plus bounce learning.
-5. **Gmail UI changes** can break parts of the extension briefly. InboxSDK reduces this.
-6. **Google could change limits or pricing** (e.g. the 2027 Gmail API tier). Our usage is small and on the free default tier.
-7. **No automated warm-up**, by choice, for the safety reasons above.
-8. **"Real-time" means within about 1 to 2 minutes**, unless we add Pub/Sub push later.
-9. **Free hosting can disappear** (Oracle reclaim, provider policy changes). Nightly backups to your Drive mean we can rebuild on another server in an hour.
+1. **OAuth path B (free Gmail accounts, your chosen setup)** depends on Google continuing to allow small unverified apps with restricted scopes. Phase 0 proves it with real accounts. If Google ever blocks it, the fallback is path C (App Passwords over IMAP/SMTP) or moving accounts to Workspace (path A).
+2. **Free Gmail accounts used for cold outreach can be restricted by Google** (sending blocks, phone verification, in the worst case suspension). Low caps, slow ramps, verified lists and auto-pause on bounces are the protection. Keep each account's recovery details up to date.
+3. **Password changes or long inactivity disconnect an account.** The platform detects it and asks for a reconnect.
+4. **Deliverability is never guaranteed.** The platform makes good sending habits automatic and shows problems early. It can't make a burned domain inbox again.
+5. **SMTP verification may be impossible** if the server's port 25 is blocked. Then we rely on the other layers plus bounce learning.
+6. **Gmail UI changes** can break parts of the extension briefly. InboxSDK reduces this.
+7. **Google could change limits or pricing** (e.g. the 2027 Gmail API tier). Our usage is small and on the free default tier.
+8. **No automated warm-up**, by choice, for the safety reasons above.
+9. **"Real-time" means within about 1 to 2 minutes**, unless we add Pub/Sub push later.
+10. **Free hosting can disappear** (Oracle reclaim, provider policy changes). Nightly backups to your Drive mean we can rebuild on another server in an hour.
 
 ---
 
@@ -508,7 +517,7 @@ Each phase ends with something you can use and test with real accounts. Week cou
 
 | Phase | What gets built | You can use it to… | Rough size |
 | --- | --- | --- | --- |
-| **0. Foundations and proof** | Google Cloud project; OAuth path chosen; 2 real accounts connected; send, read, thread and label test; **token still valid after day 8**; server up with Docker; port 25 test; repo, CI, database; design system tokens + app shell | Confirm the platform's base works on *your* accounts before anything else is built | 1 week |
+| **0. Foundations and proof** | Google Cloud project owned by one of your Gmail accounts; OAuth app set to External + In production (path B); 2 of your real free Gmail accounts connected; send, read, thread and label test; **token still valid after day 8**; server up with Docker; port 25 test; repo, CI, database; design system tokens + app shell | Confirm the platform's base works on *your* accounts before anything else is built | 1 week |
 | **1. Accounts + sending engine** | Connect accounts, health, caps, windows, ramp; campaigns from CSV/paste; personalization + preview; scheduler with rotation; pause/resume/edit/duplicate; DNC + domain cooldown; campaign page | Send real first-touch campaigns across all accounts | 2–3 weeks |
 | **2. Sync, follow-ups, bounces, verification** | Mailbox sync, reply detection, domain-level auto-stop, sequences in thread, out-of-office handling, bounce parsing + suppression, verification layers, send-as-reply | Run full campaigns with follow-ups hands-off | 2–3 weeks |
 | **3. Unified inbox** | Three-pane inbox, reply/forward from any account, folders, filters, search, snippets, assignment, notes, shortcuts, reply labels | Stop switching between Gmail accounts | 2–3 weeks |
@@ -523,7 +532,7 @@ Each phase ends with something you can use and test with real accounts. Week cou
 
 ## Questions before we start
 
-1. **Your sending accounts:** are they Google Workspace (one organisation, or several? which domains?) or free @gmail.com, or a mix? This picks OAuth path A or B.
+1. ~~**Your sending accounts:** Workspace or free Gmail?~~ **Answered: 10 free @gmail.com accounts (path B).**
 2. **The existing sender:** can you share its code (repo or zip)? I only found Outreach Desk.
 3. **Hosting:** OK with ~$5/month for a VPS for the live platform, or should we push for $0 on Oracle Free and accept the risks?
 4. **Users:** just you and your team member? Need different permissions? Should clients ever see reports?
