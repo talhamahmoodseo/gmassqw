@@ -34,10 +34,25 @@ The owner may hand this project to another developer or AI at any time. So:
 
 ## Product rules (from the plan)
 
-- Gmail API for sending. A server-side worker with a Postgres-backed job queue does all scheduled work.
+- Gmail API for sending. A server-side engine does all scheduled work: state in the database, run
+  every minute by cron on Hostinger (by the app itself locally), never two runs at once (database
+  lock), each run under 50 seconds. Hostinger has no always-on workers and no PostgreSQL.
 - Follow-ups always go from the account that sent step 1, in the same thread.
 - A recipient must never get the same email twice, even after a crash (idempotent sends).
 - Suppression is global across all accounts: bounced, do-not-contact, recently contacted domain.
 - One connection-health model and one retry policy for every Gmail/Sheets connection; errors shown
   in plain English, never raw API codes.
 - Every screen follows the shared design system in the plan (section 9). No one-off styles.
+
+## Code map
+
+- `server/`: Fastify API + engine. `app.ts` (routes), `engine/tick.ts` (the every-minute engine),
+  `google/` (Gmail calls, plain-English errors, retry policy, demo Gmail), `mailboxes.ts` (the one
+  connection-health model), `db/` (Kysely: SQLite locally, MySQL live; migrations in code).
+- `web/`: React app. Shared components and design tokens: `web/src/ui.tsx`, `web/src/styles.css`.
+  Build new screens from these.
+- `tests/`: `npm test` runs everything against a demo Gmail. `TEST_DATABASE_URL=mysql://…` runs the
+  same tests on MySQL/MariaDB. Both must pass before you push.
+- `start.bat` / `start-demo.bat`: the owner's one-click start on Windows.
+- Demo mode extras: `POST /__fake-google/_demo/sign-out?email=…` and `/_demo/limit?email=…` simulate
+  Google signing an account out or hitting the daily limit, so error screens can be checked by hand.

@@ -1,0 +1,79 @@
+/* EditorialHQ design tokens. Every screen uses these; no one-off colours. */
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+:root {
+  --bg: #f6f7f8;
+  --panel: #ffffff;
+  --sunken: #f0f1f3;
+  --ink: #111318;
+  --muted: #5b616e;
+  --faint: #8a909c;
+  --line: #e4e6ea;
+  --brand: #00a862;
+  --brand-ink: #007a47;
+  --brand-soft: #e3f7ee;
+  --blue: #2f6fed;  --blue-soft: #e8efff;
+  --amber: #a86a00; --amber-soft: #fff3dc;
+  --red: #c93838;   --red-soft: #fdeaea;
+  --grey-soft: #eef0f2;
+  --shadow: 0 1px 2px rgb(16 24 40 / .05);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c0e11;
+    --panel: #14171c;
+    --sunken: #101317;
+    --ink: #e9ebef;
+    --muted: #a1a8b4;
+    --faint: #737b88;
+    --line: #262a32;
+    --brand: #19c27a;
+    --brand-ink: #3fd394;
+    --brand-soft: #0f2a1e;
+    --blue: #7aa2ff;  --blue-soft: #16223d;
+    --amber: #f0b44c; --amber-soft: #2e2410;
+    --red: #ff7b7b;   --red-soft: #351717;
+    --grey-soft: #1e2228;
+    --shadow: none;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-blue: var(--blue);
+  --color-blue-soft: var(--blue-soft);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-red: var(--red);
+  --color-red-soft: var(--red-soft);
+  --color-grey-soft: var(--grey-soft);
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+.tabular { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

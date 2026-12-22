@@ -1,10 +1,11 @@
 # EditorialHQ Outreach: research and product plan
 
-Version 2, 22 December 2026. Status: **for review. No code written yet.**
+Version 3, 22 December 2026. Status: **Phase 0 built. Waiting for the real-account test (section 14).**
 
 **Decided since version 1** (full log in [DECISIONS.md](DECISIONS.md)):
 - Sending accounts: **10 free @gmail.com accounts**, no Google Workspace. That means OAuth **path B** (section 4).
 - This repository (`talhamahmoodseo/gmassqw`) is the home of the platform. All code and docs live here, so the project can be handed to anyone.
+- **Hosting (version 3):** the owner's existing **Hostinger Unlimited** plan. Node.js app + MySQL + a cron job that runs the engine every minute. No VPS, no Docker, no PostgreSQL. Locally the same app runs on Windows with a built-in database file. Details in sections 5, 10 and 12.
 
 ---
 
@@ -15,10 +16,10 @@ Version 2, 22 December 2026. Status: **for review. No code written yet.**
 **The three big decisions:**
 
 1. **Sending goes through the Gmail API, not SMTP and not Apps Script.** Emails go out from Google's own servers, exactly like typing them in Gmail. That's the same approach GMass uses. Apps Script caps free Gmail accounts at 100 recipients a day and kills scripts after 6 minutes, so it can't run a platform.
-2. **A small always-on server does the work, not the Chrome extension.** Your own Outreach Desk notes already found the problem: Chrome can shut down an extension's background worker at any time. A scheduler that sends emails at 2:47pm can't live there. The extension becomes a window into the platform from inside Gmail.
-3. **Everything is free and open-source except the server.** The server can be $0 (Oracle Cloud's free tier, with some risk) or about $5 a month for a small VPS. I recommend the VPS. More on this in the costs section.
+2. **The server does the work, not the Chrome extension.** Your own Outreach Desk notes already found the problem: Chrome can shut down an extension's background worker at any time. A scheduler that sends emails at 2:47pm can't live there. The extension becomes a window into the platform from inside Gmail.
+3. **Everything is free and open-source, and it runs on the Hostinger plan you already pay for.** Hostinger doesn't allow always-running background programs, so a cron job wakes the engine every minute instead. If we ever outgrow Hostinger's limits, the same code moves to a small VPS (about $5–7 a month). Details in section 12.
 
-**What it costs to run:** $0 to roughly $5 a month, plus the Google accounts you already pay for. No per-seat SaaS fees, no paid APIs, no third-party sending services.
+**What it costs to run:** $0 extra on your existing Hostinger plan, plus the Google accounts you already have. No per-seat SaaS fees, no paid APIs, no third-party sending services.
 
 **Decided:** 10 free @gmail.com accounts. We connect them through our own private Google Cloud app, which Google leaves unverified (path B in section 4). Phase 0 proves this works on your real accounts before anything else is built.
 
@@ -173,35 +174,36 @@ Apps Script allows **100 email recipients a day on free Gmail** (1,500 on Worksp
 ## 5. Architecture
 
 ```
-                    ┌────────────────────────────── Your server (Docker) ──────────────────────────────┐
-  Browser ─────────►│  Web app (React)  ◄──►  API (Node/Fastify)  ◄──►  PostgreSQL                     │
-  (you + team)      │                              ▲                     ▲   (all data + job queue)    │
-                    │                              │                     │                             │
-  Gmail tab ───────►│  Chrome extension ───────────┘          Worker (Node, pg-boss jobs)             │
-  (extension)       │                                           • scheduler: who sends what, when      │
-                    │                                           • sender: Gmail API send               │
-                    │                                           • sync: new mail, replies, bounces     │
-                    │                                           • sheets: new rows + write-back        │
-                    │                                           • verifier: Reacher sidecar            │
-                    └───────────────────────────────────┬──────────────────────────────────────────────┘
-                                                        │ OAuth tokens (encrypted at rest)
-                                     ┌──────────────────┼───────────────────┐
-                                     ▼                  ▼                   ▼
-                              Gmail API (10 accounts)   Sheets API     DNS (MX/SPF/DKIM checks)
+                    ┌──────────────── Hostinger (Node.js app + MySQL) ────────────────┐
+  Browser ─────────►│  Web app (React)  ◄──►  API (Node/Fastify)  ◄──►  MySQL          │
+  (you + team)      │                              ▲                     ▲  (all data,  │
+                    │                              │                     │   job tables)│
+  Gmail tab ───────►│  Chrome extension ───────────┘        Engine "tick" (Node)        │
+  (extension)       │                                         • scheduler + sender      │
+                    │                                         • sync: replies, bounces  │
+  hPanel cron ─────►│  every minute: /api/cron/tick ─────────► • sheets: new rows       │
+  (* * * * *)       │                                         • health checks           │
+                    └────────────────────────────┬────────────────────────────────────┘
+                                                 │ OAuth tokens (encrypted at rest)
+                              ┌──────────────────┼───────────────────┐
+                              ▼                  ▼                   ▼
+                       Gmail API (10 accounts)   Sheets API     DNS (MX checks)
 ```
+
+On your Windows PC the same app runs with a local database file, and it runs the engine itself every minute while its window is open.
 
 ### How the pieces work together
 
 - **Web app.** Where you plan, run and review everything: campaigns, inbox, templates, accounts, reports.
-- **API.** The only thing that touches the database. The web app and the extension both talk to it. Team login is Google Sign-In, limited to an allowlist (you and your team member).
-- **Worker.** Runs 24/7. Every minute it checks which sends are due, picks the right account, sends through the Gmail API, and records the result. Every 1 to 2 minutes it asks each account "anything new since last time?" (`history.list`, 2 quota units) to pick up replies and bounces. Jobs live in PostgreSQL (pg-boss), so a restart never loses or doubles a send.
+- **API.** The only thing that touches the database. The web app and the extension both talk to it. Team login is email + password (owner and invited team members). Google Sign-In for the team can be added later.
+- **Engine ("tick").** Hostinger doesn't allow always-running background programs, so the engine works in short runs. Every minute a cron job calls the app; each run works for at most 50 seconds (Hostinger cuts requests off at 120), then stops. A lock in the database makes sure two runs never overlap. In each run it checks which sends are due, picks the right account, sends through the Gmail API and records the result. It also asks each account "anything new since last time?" (`history.list`, 2 quota units) to pick up replies and bounces. All jobs and their state live in MySQL, so a restart or a missed minute never loses or doubles a send.
 - **Gmail accounts.** Each one is connected once with OAuth. Sent emails show up in that account's Gmail Sent folder with an `EditorialHQ/<campaign>` label, so Gmail and the platform always agree. Replies arrive in Gmail as normal and the platform picks them up.
-- **Google Sheets.** A campaign can be fed by a Sheet. The worker polls for new rows and writes status columns back.
+- **Google Sheets.** A campaign can be fed by a Sheet. The engine polls for new rows and writes status columns back.
 - **Chrome extension.** Inside Gmail, it shows the platform's knowledge next to the email you're reading (site, deal stage, other conversations, sequence status). It also lets you start campaigns, insert templates or attach a follow-up sequence from the compose window. It never holds Gmail tokens. It calls our API.
 
 ### Sending safety rules (built into the engine)
 
-1. **Idempotent sends.** Each send gets a unique ID that's stored before and after the API call. After a crash, the worker searches that account's Sent mail for the Message-ID before retrying, so a recipient never gets the same email twice.
+1. **Idempotent sends.** Each send gets a unique ID that's stored before and after the API call. After a crash, the engine searches that account's Sent mail for the Message-ID before retrying, so a recipient never gets the same email twice.
 2. **Account guard.** Daily cap, sending window, random gap (e.g. 2 to 6 minutes), warm-up stage. "Daily limit exceeded" from Google pauses that account until the reset. A bounce spike pauses it and alerts you.
 3. **Recipient guard.** Skip anyone who is bounced, on the DNC list, already in an active sequence, or at a domain contacted by any account in the last N days (default 60, adjustable). No two emails to the same domain within a short window.
 4. **Thread guard.** Follow-ups always go from the account that sent step 1, in the same Gmail thread, with correct `In-Reply-To` and `References` headers.
@@ -216,8 +218,8 @@ Every feature below runs on free, open-source code. "Cost" means extra running c
 
 - **Do:** create, edit, duplicate, pause, resume, stop, archive, schedule. Edit a scheduled campaign right up to its first send, and edit a running one too (only future sends change). Campaigns belong to a **client/project**, since you're an agency.
 - **Estimated finish date.** "1,200 recipients on 8 accounts at 40/day each: last first-touch on 14 Jan, last follow-up on 28 Jan." Calculated from real capacity, not guessed.
-- **How:** campaigns, steps and recipients live in Postgres. Each recipient has a clear status: queued → scheduled → sent (step n) → replied / bounced / finished / stopped / skipped (with the reason).
-- **Free tech:** PostgreSQL, pg-boss. **Limits:** Gmail caps per account. **Cost:** none.
+- **How:** campaigns, steps and recipients live in the database (MySQL). Each recipient has a clear status: queued → scheduled → sent (step n) → replied / bounced / finished / stopped / skipped (with the reason).
+- **Free tech:** MySQL, the engine's own job tables. **Limits:** Gmail caps per account. **Cost:** none.
 
 ### 6.2 Multi-account distribution and schedules
 
@@ -276,8 +278,8 @@ Every feature below runs on free, open-source code. "Cost" means extra running c
 - Activity history on every conversation: when each step was sent, from which account, bounces, notes, stage changes.
 - Keyboard shortcuts (j/k move, r reply, e archive, s snooze, a assign).
 - **Reply labels** (rule-based first, optional AI later): Interested, Price quote, Asks for guidelines, Not interested, Out of office, Bounce, Other. **Price extraction:** "$80" or "USD 120 per post" is pulled out and shown on the deal.
-- **How:** the worker syncs message headers and bodies into Postgres. The first sync covers the last N days, then it updates every 1 to 2 minutes. Attachments are fetched from Gmail on demand, never stored.
-- **Limits:** "near real-time", meaning within a couple of minutes. Instant push via Google Pub/Sub can be added later; Google says to keep polling as a backup anyway. **Storage:** roughly 5 to 10 GB a year for 10 busy accounts, which is fine on a VPS disk but too big for free hosted databases. **Cost:** none.
+- **How:** the engine syncs message headers and text into MySQL. The first sync covers the last N days, then it updates every 1 to 2 minutes. Attachments are fetched from Gmail on demand, never stored.
+- **Limits:** "near real-time", meaning within a couple of minutes. Instant push via Google Pub/Sub can be added later; Google says to keep polling as a backup anyway. **Storage:** Hostinger caps each MySQL database at 3 GB. Full copies of every email would pass that within a year, so the inbox stores headers and plain text only (no HTML copies, no attachments) and keeps full text for about 12 months; older emails open live from Gmail. The app will show how full the database is. **Cost:** none.
 
 ### 6.9 Email account management
 
@@ -314,13 +316,13 @@ A layered, free pipeline, run when contacts are imported and again before sendin
 3. **Disposable domains:** blocked using an open-source list.
 4. **Role addresses** (info@, editor@, contact@) are **flagged, not blocked**. In link building, editor@ is often exactly the right address.
 5. **Your own history:** previously bounced, DNC, or "unsubscribe me" replies. Shared across all accounts.
-6. **Mailbox check (SMTP)** with **Reacher**, a self-hosted open-source verifier (MIT licence, runs in Docker). **Big caveat:** this needs outbound port 25 on the server. Render and Google Cloud block it, and many ISPs do too. We'll test the chosen server in Phase 0. Catch-all domains always come back "unknown". If port 25 is blocked, layers 1 to 5 plus bounce learning still remove most bad addresses.
+6. **Mailbox check (SMTP)** with **Reacher**, a self-hosted open-source verifier (MIT licence, runs in Docker). **Not available on Hostinger shared hosting:** it needs Docker and outbound port 25, which shared hosting doesn't give. On Hostinger we use layers 1 to 5 plus bounce learning, which still remove most bad addresses. Reacher becomes an option only if we move to a VPS. Catch-all domains always come back "unknown" anyway.
 
 Probing from our server doesn't affect Gmail reputation, because sending happens through Google, not that server. **Cost:** none. **Limit:** no verifier is 100% accurate, and GMass says the same about its own.
 
 ### 6.12 Bounces and deliverability
 
-- **Bounce detection:** Google returns bounces as "Mail Delivery Subsystem" messages in the sending account. The worker parses them (the standard delivery-status part), matches the original email, and classifies it: **hard** (5.x.x, e.g. user unknown) goes to global suppression and stops the sequence. **Soft** (4.x.x, mailbox full) gets one retry later. **Block** (5.7.x policy) is flagged as a deliverability warning on the account.
+- **Bounce detection:** Google returns bounces as "Mail Delivery Subsystem" messages in the sending account. The engine parses them (the standard delivery-status part), matches the original email, and classifies it: **hard** (5.x.x, e.g. user unknown) goes to global suppression and stops the sequence. **Soft** (4.x.x, mailbox full) gets one retry later. **Block** (5.7.x policy) is flagged as a deliverability warning on the account.
 - Bounce notices are labelled and hidden from the unified inbox, but still viewable.
 - **Account auto-pause** if 7-day bounce rate goes over a threshold (e.g. 5%), on repeated blocks, or on a Google limit error.
 - **Deliverability centre:** per-account and per-domain bounce rate, block rate, errors, limit hits, reply-rate trend, SPF/DKIM/DMARC status.
@@ -443,23 +445,23 @@ The page this plan is published on shows a mock-up of the inbox in this style.
 
 | Part | Choice | Licence / cost | Why |
 | --- | --- | --- | --- |
-| Language | TypeScript everywhere | free | One language for web, server, worker and extension. Shared types. |
-| Web app | React + Vite, TanStack Router and Query | MIT | Fast, huge ecosystem, works well with AI-assisted coding. |
-| UI kit | Tailwind CSS + shadcn/ui (Radix) + Lucide icons | MIT | Premium-looking accessible components we own (copied in, not a dependency). |
+| Language | TypeScript everywhere | free | One language for web, server, engine and extension. Shared types. |
+| Web app | React + Vite, React Router, TanStack Query | MIT | Fast, huge ecosystem, works well with AI-assisted coding. |
+| UI kit | Tailwind CSS + our own components (`web/src/ui.tsx`) + Lucide icons + Inter font | MIT / OFL | Premium-looking components we own. Radix pieces can be added for complex widgets later. |
 | Tables / charts | TanStack Table, Recharts | MIT | |
 | Editor | TipTap (core) | MIT | Template editor with variable chips. |
-| API | Node 22 + Fastify | MIT | Simple, fast. |
-| Database | PostgreSQL 16 + Drizzle ORM | PostgreSQL licence / Apache-2.0 | Also gives full-text search for the inbox. |
-| Job queue / scheduler | pg-boss | MIT | Runs inside Postgres. No Redis to run. Retries, cron, dead-letter queue. |
-| Gmail / Sheets | `googleapis` Node client | Apache-2.0 | Official. |
+| API | Node 22 + Fastify | MIT | Simple, fast. Also serves the web app, so Hostinger runs one Node app. |
+| Database | MySQL/MariaDB on Hostinger; SQLite built into Node on your PC; Kysely query builder for both | GPL (server) / MIT | Hostinger shared hosting offers MySQL only. Kysely lets one set of code run on both, and the tests run on both. |
+| Job queue / scheduler | Our own "tick" engine: job state in MySQL, a database lock, run every minute by hPanel cron | free | Hostinger has no always-on workers, so pg-boss/Redis-style queues don't fit. |
+| Gmail / Sheets | Direct HTTPS calls to Google's REST API (built-in `fetch`) | free | The official `googleapis` package is very large; we use only a few endpoints. Smaller install on shared hosting. |
 | Email building / parsing | Nodemailer's MailComposer, mailparser | MIT | Correct MIME, threading headers, bounce parsing. |
 | Templates | LiquidJS | MIT | Conditions and fallbacks, safely. |
-| Verification | Reacher (check-if-email-exists) in Docker | MIT | Self-hosted SMTP check. |
+| Verification | Own checks (syntax, MX, disposable list, history); Reacher only on a future VPS | MIT | Shared hosting can't run Docker or reach port 25. |
 | Fallback connector | imapflow + Nodemailer SMTP | MIT | Path C only. |
 | Extension | WXT (MV3 framework) + InboxSDK | MIT / free App ID | |
-| Hosting | Docker Compose + Caddy (automatic HTTPS) | Apache-2.0 | One command to run everything. |
-| Backups | pg_dump + rclone to Google Drive | free | |
-| Monitoring | Uptime Kuma (optional) | MIT | Alerts if the server goes down. |
+| Hosting | Hostinger Node.js app + hPanel cron (live); `start.bat` on Windows (local) | already paid | Uses the plan the owner already has. Free HTTPS from Hostinger. |
+| Backups | Hostinger's backups + a MySQL export (Phase 7: automatic export to Google Drive) | free | |
+| Monitoring | Engine status on Today and Settings ("Running / Late / Stopped"); free uptime monitor optional | free | Shows at a glance if the cron job stopped. |
 
 Security basics: OAuth refresh tokens encrypted at rest (AES-256-GCM), team login limited to an allowlist, HTTPS only, no Gmail tokens in the browser or extension.
 
@@ -475,19 +477,20 @@ Security basics: OAuth refresh tokens encrypted at rest (AES-256-GCM), team logi
 
 | Option | Monthly cost | Good | Watch out |
 | --- | --- | --- | --- |
-| **Small VPS** (2 vCPU / 4 GB, e.g. Hetzner, Contabo or similar) | **about $5** | Always on, simple, reliable, you control it. May allow port 25 for verification on request. | Not literally free. Prices vary by provider. |
+| **Hostinger Unlimited (your plan, chosen)** | **$0 extra** | Already paid. Node.js apps, MySQL, free HTTPS, cron every minute (confirmed by Hostinger's support agent), 50 GB disk, 3 GB RAM. | No always-running background programs (so: cron tick every minute). Requests cut off at 120 s (so: each engine run ≤ 50 s). MySQL capped at 3 GB per database (so: lean inbox storage). No Docker, port 25 likely blocked (so: no SMTP mailbox check). |
+| **Small VPS** (e.g. Hostinger KVM 1, Hetzner, Contabo) | **about $5–7** | Always on, simple, reliable, you control it. May allow port 25 for verification on request. | Not literally free. Prices vary by provider. |
 | **Oracle Cloud Always Free** (ARM VM) | **$0** | Enough power for this whole platform. | I couldn't open Oracle's pricing page this session to re-confirm the exact specs. Signup can fail on capacity, needs a card for identity, and Oracle can reclaim idle free VMs. Port 25 is likely blocked. |
 | Office PC / mini PC + Cloudflare Tunnel (free) | $0 + electricity | Free, data stays with you. | Power cuts and internet drops pause sending and sync. OK for development, risky for daily operations. |
 | Render free | $0 | | Spins down after 15 minutes idle; free Postgres expires after 30 days. Can't run a 24/7 worker. |
 | Vercel / Cloudflare Workers / Supabase / Neon free | $0 | Fine for parts | Serverless can't hold a 24/7 sender; Supabase free is 500 MB and pauses after a week idle; Neon free is 1 GB per project. Too small for a synced inbox. |
 | Railway / Fly.io free | $0 | | Small limits, sleeping services, personal-use terms. |
 
-**My recommendation:** start development on Oracle Free or your own PC at $0. **Run the live platform on a ~$5/month VPS.** It's the one paid piece that turns "usually works" into "always sending".
+**Decision (version 3):** run on **your Hostinger Unlimited plan**, with your Windows PC for testing. The app is built around Hostinger's limits (cron tick, short runs, MySQL). **Move to a VPS only if** a limit actually bites: the database nears 3 GB, cron runs get skipped, or we need SMTP verification. The code runs on a VPS unchanged.
 
 **Other costs:**
 
 - Gmail API, Sheets API, Postmaster Tools: **free** (Standard tier; we'll re-check Google's 2027 tier change).
-- Domain: use a subdomain of your existing EditorialHQ domain (e.g. app.editorialhq.com), **free**.
+- Domain: the free domain that comes with the Hostinger plan (first year), or a subdomain of a domain you already own (e.g. app.yourdomain.com). **Free** either way in year one.
 - Chrome Web Store: one-time registration fee, **only if** you want automatic updates. Loading unpacked is free.
 - Google Workspace seats: what you already pay for your sending accounts. Not a platform cost.
 - Optional AI reply labelling with Gemini's free tier: free, but Google may use free-tier requests to improve its products (as your Outreach Desk README already warns). Rule-based labelling works without it.
@@ -502,12 +505,13 @@ Security basics: OAuth refresh tokens encrypted at rest (AES-256-GCM), team logi
 2. **Free Gmail accounts used for cold outreach can be restricted by Google** (sending blocks, phone verification, in the worst case suspension). Low caps, slow ramps, verified lists and auto-pause on bounces are the protection. Keep each account's recovery details up to date.
 3. **Password changes or long inactivity disconnect an account.** The platform detects it and asks for a reconnect.
 4. **Deliverability is never guaranteed.** The platform makes good sending habits automatic and shows problems early. It can't make a burned domain inbox again.
-5. **SMTP verification may be impossible** if the server's port 25 is blocked. Then we rely on the other layers plus bounce learning.
+5. **No SMTP mailbox check on Hostinger shared hosting** (no Docker, port 25 likely blocked). We rely on the other verification layers plus bounce learning.
 6. **Gmail UI changes** can break parts of the extension briefly. InboxSDK reduces this.
 7. **Google could change limits or pricing** (e.g. the 2027 Gmail API tier). Our usage is small and on the free default tier.
 8. **No automated warm-up**, by choice, for the safety reasons above.
 9. **"Real-time" means within about 1 to 2 minutes**, unless we add Pub/Sub push later.
-10. **Free hosting can disappear** (Oracle reclaim, provider policy changes). Nightly backups to your Drive mean we can rebuild on another server in an hour.
+10. **Shared hosting limits.** If Hostinger skips cron runs or slows the app at busy times, sends are delayed (never doubled). If the database nears 3 GB, older inbox text is trimmed. If either becomes a real problem, the same code moves to a VPS. Backups mean we can rebuild on another server in an hour.
+11. **Hostinger's Node.js setup is new to this project.** The deploy guide marks the steps we haven't yet tried on your account.
 
 ---
 
@@ -517,7 +521,7 @@ Each phase ends with something you can use and test with real accounts. Week cou
 
 | Phase | What gets built | You can use it to… | Rough size |
 | --- | --- | --- | --- |
-| **0. Foundations and proof** | Google Cloud project owned by one of your Gmail accounts; OAuth app set to External + In production (path B); 2 of your real free Gmail accounts connected; send, read, thread and label test; **token still valid after day 8**; server up with Docker; port 25 test; repo, CI, database; design system tokens + app shell | Confirm the platform's base works on *your* accounts before anything else is built | 1 week |
+| **0. Foundations and proof** | Google Cloud project owned by one of your Gmail accounts; OAuth app set to External + In production (path B); 2 of your real free Gmail accounts connected; send, read, thread and label test; **token still valid after day 8**; app runs on your Windows PC (`start.bat`) and on Hostinger (MySQL + cron); repo, tests on both databases; design system tokens + app shell. **Status: built. Your real-account test is next:** `docs/PHASE-0-CHECKLIST.md` | Confirm the platform's base works on *your* accounts before anything else is built | 1 week |
 | **1. Accounts + sending engine** | Connect accounts, health, caps, windows, ramp; campaigns from CSV/paste; personalization + preview; scheduler with rotation; pause/resume/edit/duplicate; DNC + domain cooldown; campaign page | Send real first-touch campaigns across all accounts | 2–3 weeks |
 | **2. Sync, follow-ups, bounces, verification** | Mailbox sync, reply detection, domain-level auto-stop, sequences in thread, out-of-office handling, bounce parsing + suppression, verification layers, send-as-reply | Run full campaigns with follow-ups hands-off | 2–3 weeks |
 | **3. Unified inbox** | Three-pane inbox, reply/forward from any account, folders, filters, search, snippets, assignment, notes, shortcuts, reply labels | Stop switching between Gmail accounts | 2–3 weeks |
@@ -534,7 +538,8 @@ Each phase ends with something you can use and test with real accounts. Week cou
 
 1. ~~**Your sending accounts:** Workspace or free Gmail?~~ **Answered: 10 free @gmail.com accounts (path B).**
 2. **The existing sender:** can you share its code (repo or zip)? I only found Outreach Desk.
-3. **Hosting:** OK with ~$5/month for a VPS for the live platform, or should we push for $0 on Oracle Free and accept the risks?
+3. ~~**Hosting:** VPS or Oracle Free?~~ **Answered: your Hostinger Unlimited plan.** Still open: which domain or subdomain the live app should use.
+10. **Google Cloud project:** which of your Gmail accounts should own it? Pick one you'll keep forever; it doesn't have to be a sending account.
 4. **Users:** just you and your team member? Need different permissions? Should clients ever see reports?
 5. **Volume today:** roughly how many emails a day per account, and how many new accounts a month?
 6. **Open tracking:** OK to leave it off (my recommendation)?
@@ -551,5 +556,7 @@ GMass: gmass.co/tour; /features/personalization-mass-emails; /features/auto-foll
 Google: support.google.com/mail/answer/22839 (Gmail limits); knowledge.workspace.google.com gmail-sending-limits (Workspace limits); developers.google.com/gmail/api/reference/quota; support.google.com/mail/answer/81126 (sender guidelines); developers.google.com/workspace/gmail/api/auth/scopes; developers.google.com/identity/protocols/oauth2 (refresh token expiry); support.google.com/cloud/answer/7454865 (unverified apps, 100-user cap); support.google.com/cloud/answer/9110914 and the restricted-scope verification page (CASA, exceptions); developers.google.com/gmail/api/guides/push; developers.google.com/sheets/api/limits; developers.google.com/workspace/sheets/api/scopes; developers.google.com/apps-script/guides/services/quotas; developers.google.com/gmail/postmaster.
 
 Infrastructure: github.com/reacherhq/check-if-email-exists; github.com/AfterShip/email-verifier; render.com/docs/free; docs.cloud.google.com compute sending-mail (port 25); supabase.com/pricing; neon.com/pricing; developers.cloudflare.com/workers/platform/pricing; docs.fly.io/about/pricing; vercel.com/docs/plans/hobby; railway.com/pricing; github.com/timgit/pg-boss; inboxsdk.com and its docs; github.com/KartikTalwar/gmail.js; developer.chrome.com (MV3 remote code rules, Web Store registration).
+
+Hosting (version 3): the owner's screenshots of the Hostinger Unlimited plan and of Hostinger's support agent confirming cron every minute; Hostinger's support pages on Node.js web apps, cron jobs and MySQL limits.
 
 Not verified this session (flagged in the text where used): Oracle Free specs (their page refused the fetch), Workspace per-day figures beyond the 2,000 headline (read from a summary), token lifetime for unverified apps "In production", current App Password policy, paid warm-up tool pricing, the Chrome Web Store fee amount.
