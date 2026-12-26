@@ -51,10 +51,10 @@ export function GoogleForm({onSaved, demo}: {onSaved?: () => void; demo?: boolea
         </Field>
       </div>
       <Field label="Client ID" hint="Ends with .apps.googleusercontent.com">
-        <Input id="client-id" value={clientId ?? g.data.clientId} onChange={e => setClientId(e.target.value)} placeholder="123456789-abc.apps.googleusercontent.com" autoComplete="off" spellCheck={false} />
+        <Input id="client-id" value={clientId ?? g.data.clientId} onChange={e => setClientId(e.target.value)} placeholder="123456789-abc.apps.googleusercontent.com" name="oauth-client-id" autoComplete="off" data-1p-ignore data-lpignore="true" spellCheck={false} />
       </Field>
       <Field label="Client secret" hint={g.data.secretHint ? `Saved (${g.data.secretHint}). Leave empty to keep it.` : 'Starts with GOCSPX-. Stored encrypted.'}>
-        <Input id="client-secret" type="password" value={secret} onChange={e => setSecret(e.target.value)} placeholder={g.data.secretHint ? 'Leave empty to keep the saved secret' : 'GOCSPX-…'} autoComplete="off" />
+        <Input id="client-secret" type="password" value={secret} onChange={e => setSecret(e.target.value)} placeholder={g.data.secretHint ? 'Leave empty to keep the saved secret' : 'GOCSPX-…'} name="oauth-client-secret" autoComplete="new-password" data-1p-ignore data-lpignore="true" />
       </Field>
       {error && <Notice tone="error">{error}</Notice>}
       <div><Button variant="primary" busy={busy} type="submit">Save Google connection</Button></div>
