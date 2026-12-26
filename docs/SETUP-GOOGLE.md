@@ -37,6 +37,15 @@ It doesn't have to be one of your sending accounts.
 
 ## 4. Publish the app (important)
 
+Google only lets you publish once the **Branding** page has an app name, support email, **home page** and **privacy policy** link. Ours are on a small GitHub page:
+
+- Application home page: `https://talhamahmoodseo.github.io/`
+- Privacy policy: `https://talhamahmoodseo.github.io/outreach-privacy/`
+- Authorized domains: `talhamahmoodseo.github.io`
+
+(Source: repo `talhamahmoodseo/talhamahmoodseo.github.io`. It must be **public** with GitHub Pages on.)
+
+
 1. Open **Audience**.
 2. Under Publishing status, click **Publish app**, then confirm. It should now say **In production**.
 

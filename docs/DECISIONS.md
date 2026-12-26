@@ -5,6 +5,11 @@ real decision is made, so someone picking up the project later knows why things 
 
 ---
 
+## 2026-12-26 · Google consent screen links live on a GitHub page
+
+- **Decided by:** owner. Google requires a home page and privacy policy link to publish the app. The owner didn't want them on editorialhq.com (the agency site).
+- **What it means:** they live at `https://talhamahmoodseo.github.io/` and `/outreach-privacy/`, from the public repo `talhamahmoodseo/talhamahmoodseo.github.io`.
+
 ## 2026-12-22 · Phase 0 build choices
 
 - **Local runs use SQLite built into Node (`node:sqlite`); live runs use MySQL.** One query layer
